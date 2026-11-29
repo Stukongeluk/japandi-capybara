@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- The CPU reading now sits burned into the front of the bonsai shelf, well inside the room, so an open sidebar of any width no longer covers it.
+
 ## 0.6.0
 
 - **次 · Next: suggested next steps** (opt-in, off by default). After real work, at most every 30 minutes, or when you run `/next`, the fastest, cheapest Claude model suggests 3 to 5 next steps. Only file names, unfinished task-list steps, TODO/FIXME lines from edited files and the start of your last request are sent, to the same Claude your session already uses, capped at 400 tokens. `/next` opens a panel where **Use** puts a suggestion in your message box; the top one hangs on an ema board in the room.

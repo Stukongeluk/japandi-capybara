@@ -381,9 +381,11 @@ function labels(s: Stats) {
     <text class="lbl lbl-v" x="270" y="163" text-anchor="middle">${limitLine}</text>
     <text class="lbl lbl-s" x="270" y="183" text-anchor="middle">${[resetTime(five?.resetsAt), s.context === undefined ? '' : `ctx ${pct(s.context)}`].filter(Boolean).join('  ·  ')}</text>`
 
+  // Burned into the front of the bonsai shelf, well inside the room, so an
+  // open sidebar of any width never covers it.
   const cpu = s.cpu === undefined ? '' : `
-    <text class="lbl lbl-k" x="22" y="826">香</text>
-    <text class="lbl lbl-v" x="20" y="850">CPU ${pct(s.cpu)}</text>`
+    <text class="lbl lbl-k burn" x="344" y="711" style="fill:#6b4f33;font-size:19px">香</text>
+    <text class="lbl lbl-v burn" x="368" y="710" style="fill:#5a4128">CPU ${pct(s.cpu)}</text>`
 
   const ram = s.ramUsed === undefined || s.ramTotal === undefined ? '' : `
     <text class="lbl lbl-k" x="1270" y="592">記憶</text>
