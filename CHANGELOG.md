@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- **次 · Next: suggested next steps** (opt-in, off by default). After real work, at most every 30 minutes, or when you run `/next`, the fastest, cheapest Claude model suggests 3 to 5 next steps. Only file names, unfinished task-list steps, TODO/FIXME lines from edited files and the start of your last request are sent, to the same Claude your session already uses, capped at 400 tokens. `/next` opens a panel where **Use** puts a suggestion in your message box; the top one hangs on an ema board in the room.
+- **Your Jira issues** (opt-in, off by default), listed in the `/next` panel through your own Atlassian connector, with no extra password or key. The room shows only a count, never titles. The query and the connector's name are settings too.
+- **A new terminal band.** A rounded frame whose colour follows the hour, a title row, what Claude is doing, readings with their own colours and small meters, your 5-hour limit as sakura petals, and the next suggested step.
+- **Ultrawide screens.** On 21:9 and 32:9 screens the room's corners move out to the screen's edges, so the chat no longer covers the scroll and plaque.
+- Settings for all of the above in `/config`; see Usage in the README.
+
 ## 0.5.0
 
 - **The room keeps your hours.** A soft pink dawn (06–08), a golden evening (18–21), and at night (21–06) a lantern-lit room: brightest around the lantern, darker toward the edges, with a moon and stars in the round window. The moon sinks and the sky deepens as you use your 5-hour limit. The light through the shoji onto the capybaras turns to moonlight at night, sunset orange in the evening and pink at dawn, and the shoji paper takes the same light while the RAM panes stay a warm glow against it.

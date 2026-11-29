@@ -55,15 +55,58 @@ The images are drawn by the theme's own code with sample figures, and they move,
 
 It also restyles messages (washi cards with a small red seal) and adds a quiet ambience you can switch on with the speaker button in the session's title bar: a breeze, a wind chime and the bath trickling.
 
+## 次 · Next: suggested next steps and Jira (opt-in)
+
+Both are **off by default**. See [Usage](#usage) for how to turn them on.
+
+- **Suggest next steps.** After Claude has done real work (at most every 30 minutes), or when you run `/next`, the theme asks the fastest, cheapest Claude model (Haiku, a few hundred tokens) for 3 to 5 next steps. It sends only the names of changed files, unfinished task-list steps, TODO/FIXME lines from the files Claude edited and the start of your last request, to the same Claude your session already uses. The top suggestion hangs on an ema board in the room; `/next` opens a panel with all of them, each with a **Use** button that puts it in your message box.
+- **Show my Jira issues.** Lists your Jira issues (by default: assigned to you, not done) in the `/next` panel, through your own Atlassian connector: no extra password or key. Sign the connector in via `/mcp` first. Titles appear only in that panel; the room shows a count. The query and the connector's name can be changed in `/config`.
+
 ## In the terminal
 
-The terminal draws no themes, so there the theme shows a band above the prompt instead: a small pixel-art capybara soaking in its tub (steaming with GPU load, blushing, boiling and climbing out as the GPU heats, dozing while Claude rests) beside three lines of the room's readings:
+The terminal draws no themes, so there the theme shows a framed band above the prompt instead: a small pixel-art capybara soaking in its tub (steaming with GPU load, blushing, boiling and climbing out as the GPU heats, dozing while Claude rests) beside five rows: the time of day, what Claude is doing, the machine's readings, your Claude usage, and the next suggested step:
 
 ```
-今 ▸ Add the login page (2/4) · Editing src/login.tsx
-記憶 RAM 58%  香 CPU 12%  湯 GPU 30% 52°  残花 5h 42% 7d 18%  灯 ctx 35%
-limit resets 14:30 · 裏 agent: Review the changes
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ [pixel bath]  和室 japandi capybara · ☾ night                                │
+│               今 ▸ Add the login page (2/4) · Editing src/login.tsx          │
+│               記憶 RAM 58% ▰▰▰▱▱   香 CPU 12% ▰▱▱▱▱   湯 GPU 30% 52° ▰▰▱▱▱   │
+│               残花 5h 42% ✿✿✿··   7d 18%   灯 ctx 35% ▰▰▱▱▱                 │
+│               次 ▸ Add tests for the login form   /next                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
+
+The frame's colour follows the hour, each reading has its own colour and a small meter, the sakura petals show what is left of your 5-hour limit, and the last row shows the top suggested next step when that setting is on.
+
+## Usage
+
+The room needs nothing from you: it follows Claude, your machine and your clock by itself. A few things you can do:
+
+| To | Do |
+| --- | --- |
+| Hear the room | Press the speaker button in the session's title bar (desktop app) |
+| Make the samurai bow | Click the left half of the room |
+| Make the capybara squeak | Click the right half of the room |
+| See suggested next steps and your Jira issues | Run `/next` |
+| Use a suggestion or an issue | Press **Use** beside it in the `/next` panel; it goes into your message box, ready to send or edit |
+| Ask for fresh suggestions | Press **Refresh** in the `/next` panel |
+
+### Settings
+
+All off or at their defaults until you change them. Run `/config` on its own to see the theme's settings with their exact names; the part after `@` depends on how the theme was installed. For example:
+
+```
+/config japandi-capybara@inline.suggestions=true
+```
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `suggestions` | `false` | Suggest next steps after real work (at most every 30 minutes) and on `/next`, using the fastest, cheapest model |
+| `jira` | `false` | List your Jira issues in the `/next` panel, through your own Atlassian connector (sign it in via `/mcp` first) |
+| `jiraJql` | `assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC` | Which Jira issues to list |
+| `jiraServer` | `atlassian` | The Atlassian connector's name, as `/mcp` lists it |
+
+A changed setting takes effect at once; the theme reloads with it.
 
 ## Install
 
@@ -91,7 +134,8 @@ In the desktop app, where `/plugin` does not run: click **+** next to the prompt
 
   Without a supported GPU the room still runs, without the GPU readings.
 - The usage-limit plaque needs a Claude subscription and fills in after the first reply of a session.
-- The layout is tuned for a wide window with the sidebar open. On a tall (portrait) screen, where the chat covers the middle of the room, a narrow paper strip hangs at the right edge with every reading written top to bottom.
+- The room arranges itself to the window's shape: on a regular wide window its two corners sit beside the chat; on ultrawide screens (21:9 and 32:9) they move out to the screen's edges, the left one just past the sidebar; on a tall (portrait) screen, where the chat covers the middle, a narrow paper strip hangs at the right edge with every reading written top to bottom.
+- Clicks on the room need a current Claude Code; older builds don't know the event and won't load the theme.
 
 ## License
 

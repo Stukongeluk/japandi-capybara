@@ -230,6 +230,18 @@ export const SCENE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 
   .left, .pfall { transform: translate(205px, 154px) scale(0.66); }
   .right { transform: translate(352px, 104px) scale(0.78); }
 
+  /* ultrawide boxes: the chat takes the middle, so each corner moves out to its
+     own edge (the left one just past the sidebar) and shrinks into the band of
+     the room these shapes still show */
+  @media (min-aspect-ratio: 11/5) {
+    .left, .pfall { transform: translate(115px, 273px) scale(0.55); }
+    .right { transform: translate(721px, 311px) scale(0.55); }
+  }
+  @media (min-aspect-ratio: 3/1) {
+    .left, .pfall { transform: translate(85px, 330px) scale(0.42); }
+    .right { transform: translate(926px, 355px) scale(0.42); }
+  }
+
   /* narrow and tall boxes: pull the corners inward so they stay in view */
   @media (max-aspect-ratio: 5/4) {
     .roomb, .pfall { transform: none; }

@@ -1,8 +1,21 @@
-import type { Register, ThemeCue, ThemeSetArgs, ThemeSound, ThemeStyle } from 'claude-code'
+import type { EngineInterface, Register, ThemeCue, ThemeSetArgs, ThemeSound, ThemeStyle } from 'claude-code'
 
 import { makeColors } from './make-colors.js'
 import { buildScene, daypartAt, type PlanItem, type Stats, type Work } from './stats-scene.ts'
 import { ART_COLUMNS, ART_ROWS, artCells } from './terminal-art.ts'
+import {
+  JIRA_EVERY_MS,
+  NEXT_EVERY_MS,
+  NEXT_MAX_TOKENS,
+  NEXT_MODEL,
+  TODO_LINE,
+  mcpJson,
+  nextPrompt,
+  parseCloudId,
+  parseIssues,
+  parseSuggestions,
+  type NextState,
+} from './next.ts'
 
 const ART_FRAME_MS = 500
 let bandRequestId: string | undefined
@@ -49,33 +62,64 @@ let artFrame = 0
 const pct = (n: number) => `${Math.round(n)}%`
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
-// The terminal band's three lines: what Claude is doing, the readings, and
-// the quiet extras (limit reset, background work).
-function bandLines(s: Stats): [string, string, string] {
+// The terminal band: a warm frame whose colour follows the hour, a title row,
+// what Claude is doing, two rows of readings with small meters, and the next
+// suggestion (or the quiet extras).
+type Tone = { frame: string; accent: string; sky: string; icon: string; label: string }
+const TONES: Record<string, Tone> = {
+  dawn: { frame: '#d99a9a', accent: '#b4473a', sky: '#e8a0a0', icon: '✦', label: 'dawn' },
+  day: { frame: '#c9a272', accent: '#8a4a32', sky: '#e8b13a', icon: '☀', label: 'day' },
+  evening: { frame: '#d98a4a', accent: '#b4473a', sky: '#ef9a5a', icon: '◐', label: 'evening' },
+  night: { frame: '#6a78a8', accent: '#c9a0d0', sky: '#c3cde2', icon: '☾', label: 'night' },
+}
+const meter = (p: number) => {
+  const n = Math.max(0, Math.min(5, Math.round(p / 20)))
+  return '▰'.repeat(n) + '▱'.repeat(5 - n)
+}
+type Seg = { mark: string; label: string; tail?: string; color: string }
+
+function bandParts(s: Stats) {
   const w = s.work
   const current = w?.plan.find(p => p.status === 'in_progress')
   const done = w?.plan.filter(p => p.status === 'completed').length ?? 0
   const step = current ? `▸ ${current.content} (${done}/${w!.plan.length})` : ''
   const nowText = w ? (step ? `${step} · ${w.now}` : w.now) : 'Resting'
-  const now = `今 ${nowText.length > 72 ? `${nowText.slice(0, 71)}…` : nowText}`
+  const now = nowText.length > 76 ? `${nowText.slice(0, 75)}…` : nowText
 
-  const parts: string[] = []
-  if (s.ramUsed !== undefined && s.ramTotal) parts.push(`記憶 RAM ${pct((s.ramUsed / s.ramTotal) * 100)}`)
-  if (s.cpu !== undefined) parts.push(`香 CPU ${pct(s.cpu)}`)
-  if (s.gpu) parts.push(`湯 GPU ${pct(s.gpu.util)}${s.gpu.temp === undefined ? '' : ` ${Math.round(s.gpu.temp)}°`}`)
+  const machine: Seg[] = []
+  if (s.ramUsed !== undefined && s.ramTotal) {
+    const p = (s.ramUsed / s.ramTotal) * 100
+    machine.push({ mark: '記憶', label: `RAM ${pct(p)}`, tail: meter(p), color: '#e8b13a' })
+  }
+  if (s.cpu !== undefined) machine.push({ mark: '香', label: `CPU ${pct(s.cpu)}`, tail: meter(s.cpu), color: '#b9a58a' })
+  if (s.gpu) {
+    const hot = s.gpu.temp !== undefined && s.gpu.temp >= 75
+    machine.push({
+      mark: '湯',
+      label: `GPU ${pct(s.gpu.util)}${s.gpu.temp === undefined ? '' : ` ${Math.round(s.gpu.temp)}°`}`,
+      tail: meter(s.gpu.util),
+      color: hot ? '#e0604a' : '#7fb8b0',
+    })
+  }
+
+  const claude: Seg[] = []
   const five = s.limits.find(l => l.kind === 'five_hour')
   const week = s.limits.find(l => l.kind === 'seven_day')
-  if (five || week) parts.push(`残花 ${[five && `5h ${pct(five.percentUsed)}`, week && `7d ${pct(week.percentUsed)}`].filter(Boolean).join(' ')}`)
-  if (s.context !== undefined) parts.push(`灯 ctx ${pct(s.context)}`)
-  const readings = parts.join('  ') || 'reading the room…'
+  if (five) {
+    const left = Math.max(0, Math.min(5, 5 - Math.round(five.percentUsed / 20)))
+    claude.push({ mark: '残花', label: `5h ${pct(five.percentUsed)}`, tail: '✿'.repeat(left) + '·'.repeat(5 - left), color: '#e8a0b4' })
+  }
+  if (week) claude.push({ mark: '', label: `7d ${pct(week.percentUsed)}`, color: '#e8a0b4' })
+  if (s.context !== undefined) claude.push({ mark: '灯', label: `ctx ${pct(s.context)}`, tail: meter(s.context), color: '#f0c27a' })
 
   const extras: string[] = []
   if (five?.resetsAt) {
     const d = new Date(five.resetsAt)
-    if (!Number.isNaN(d.getTime())) extras.push(`limit resets ${pad2(d.getHours())}:${pad2(d.getMinutes())}`)
+    if (!Number.isNaN(d.getTime())) extras.push(`resets ${pad2(d.getHours())}:${pad2(d.getMinutes())}`)
   }
   for (const b of w?.background.slice(-2) ?? []) extras.push(`裏 ${b.label}`)
-  return [now, readings, extras.join(' · ')]
+
+  return { now, machine, claude, extras: extras.join(' · ') }
 }
 
 // One long-lived process that prints a JSON line of machine stats every few
@@ -391,7 +435,209 @@ const BASE: ThemeSetArgs = {
   backdrop: { scene: 'japandi-room', glass: { blur: 14, tint: '#fbf5ea', opacity: 0.5 } },
 }
 
-export const register: Register = on => {
+const NEXT_PANE = 'japandi-next'
+let nextUp: NextState = { suggestions: [], isThinking: false, jira: [] }
+let lastSuggestAt = 0
+let lastJiraAt = 0
+let cloudId: string | undefined
+let lastRequest: string | undefined
+let toolsThisTurn = 0
+const editedFiles: string[] = []
+
+// What the room's ema board shows: the top suggestion, how many, and (only a
+// count) open Jira issues. Nothing when both settings are off.
+function nextForRoom(): void {
+  const hasAny = nextUp.suggestions.length > 0 || nextUp.jira.length > 0
+  stats = {
+    ...stats,
+    next: hasAny ? { top: nextUp.suggestions[0]?.title, count: nextUp.suggestions.length, jira: nextUp.jira.length || undefined } : undefined,
+  }
+  dirty = true
+}
+
+// The Next settings, as the person set them in /config; register fills them in.
+let wantsSuggestions = false
+let wantsJira = false
+let jiraServer = 'atlassian'
+let jiraJql = ''
+
+function redrawPane($: EngineInterface): void {
+  $.ui.invalidate('ui.render')
+}
+
+async function readText($: EngineInterface, path: string) {
+  try {
+    const r = (await $.fs.read(path)) as unknown
+    return typeof r === 'string' ? r : typeof (r as { text?: unknown })?.text === 'string' ? (r as { text: string }).text : ''
+  } catch {
+    return ''
+  }
+}
+
+// Collects the little the model is shown: file names, open steps, TODOs.
+async function gather($: EngineInterface) {
+  const run = async (argv: string[]) => {
+    try {
+      const r = await $.process.run(argv, { timeoutMs: 5_000 })
+      return r.exitCode === 0 ? r.stdout : ''
+    } catch {
+      return ''
+    }
+  }
+  const changedFiles = (await run(['git', 'status', '--porcelain']))
+    .split(/\r?\n/)
+    .map(l => l.slice(3).trim())
+    .filter(Boolean)
+  const diffStat = (await run(['git', 'diff', '--stat'])).trim().split(/\r?\n/).slice(-1)[0]
+  const todos: string[] = []
+  for (const file of editedFiles.slice(-8)) {
+    const text = await readText($, file)
+    for (const line of text.split(/\r?\n/)) {
+      const m = TODO_LINE.exec(line)
+      if (m) todos.push(`${file.split(/[\\/]/).pop()}: ${m[1]} ${m[2] ?? ''}`.trim())
+      if (todos.length >= 12) break
+    }
+  }
+  const openSteps = work.plan.filter(p => p.status !== 'completed').map(p => p.content)
+  return { request: lastRequest, changedFiles, diffStat, openSteps, todos }
+}
+
+async function refreshSuggestions($: EngineInterface, isAsked: boolean) {
+  if (!wantsSuggestions || nextUp.isThinking) return
+  nextUp = { ...nextUp, isThinking: true }
+  redrawPane($)
+  let note: string | undefined
+  let suggestions = nextUp.suggestions
+  try {
+    const { system, prompt } = nextPrompt(await gather($))
+    const r = await $.model.complete({ model: NEXT_MODEL, system, prompt, maxTokens: NEXT_MAX_TOKENS, timeoutMs: 30_000 })
+    if (r.isAnswered) {
+      const found = parseSuggestions(r.text)
+      if (found.length > 0) suggestions = found
+      else note = 'No clear next steps this time.'
+    } else {
+      note = 'Could not ask for suggestions just now.'
+    }
+  } catch {
+    note = 'Could not ask for suggestions just now.'
+  }
+  lastSuggestAt = Date.now()
+  nextUp = { ...nextUp, suggestions, isThinking: false, updatedAt: lastSuggestAt, note }
+  nextForRoom()
+  redrawPane($)
+  if (!isAsked && suggestions.length > 0 && !note) $.ui.toast(`次 · ${suggestions.length} next steps ready: /next`)
+}
+
+// The person's own Jira issues, through their own Atlassian connector.
+async function refreshJira($: EngineInterface) {
+  if (!wantsJira) return
+  const server = jiraServer
+  lastJiraAt = Date.now()
+  try {
+    if (!cloudId) {
+      const sites = await $.mcp.call(server, 'getAccessibleAtlassianResources', {})
+      cloudId = parseCloudId(mcpJson(sites.content))
+    }
+    if (!cloudId) throw new Error('no Atlassian site found')
+    const res = await $.mcp.call(server, 'searchJiraIssuesUsingJql', {
+      cloudId,
+      jql: jiraJql,
+      maxResults: 8,
+      fields: ['summary', 'status'],
+    })
+    if (res.isError) throw new Error('search refused')
+    const jira = parseIssues(mcpJson(res.content))
+    nextUp = { ...nextUp, jira, jiraNote: jira.length ? undefined : 'No matching issues.' }
+  } catch {
+    nextUp = { ...nextUp, jira: [], jiraNote: 'Jira is not reachable. Sign in to the Atlassian connector via /mcp, or check its name in /config.' }
+  }
+  nextForRoom()
+  redrawPane($)
+}
+
+async function nextSessionStart($: EngineInterface) {
+  await $.command.register({ name: 'next', description: 'Japandi: open 次 · Next, the suggested next steps (and your Jira issues, if turned on)' })
+  if (wantsJira) void refreshJira($)
+  if (wantsJira) {
+    $.clock.every(JIRA_EVERY_MS, () => {
+      if (Date.now() - lastJiraAt >= JIRA_EVERY_MS) void refreshJira($)
+    })
+  }
+}
+
+// At the end of a turn with real work: suggestions, at most every 30 minutes.
+function nextTurnComplete($: EngineInterface) {
+  if (wantsSuggestions && toolsThisTurn > 0 && Date.now() - lastSuggestAt >= NEXT_EVERY_MS) void refreshSuggestions($, false)
+  toolsThisTurn = 0
+}
+
+export const register: Register = (on, options) => {
+  wantsSuggestions = options.suggestions === true
+  wantsJira = options.jira === true
+  jiraServer = String(options.jiraServer || 'atlassian')
+  jiraJql = String(options.jiraJql || 'assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC')
+
+  on('command.run', { command: 'next' }, async $ => {
+    await $.ui.open({ id: NEXT_PANE, title: '次 · Next' })
+    void refreshSuggestions($, true)
+    void refreshJira($)
+    return { text: wantsSuggestions || wantsJira ? 'Opened 次 · Next.' : 'Opened 次 · Next. Suggestions and Jira are off; turn them on for japandi-capybara in /config.' }
+  })
+
+  on('prompt.submit', ($, e, next_) => {
+    lastRequest = e.text.slice(0, 300)
+    return next_(e)
+  })
+
+  // Notes the files Claude edits, for TODO lines in the suggestions.
+  const nextToolCall = (tool: string, a: Record<string, unknown>) => {
+    toolsThisTurn++
+    const path = a.file_path ?? a.notebook_path
+    if ((tool === 'Edit' || tool === 'Write' || tool === 'NotebookEdit') && typeof path === 'string') {
+      const i = editedFiles.indexOf(path)
+      if (i >= 0) editedFiles.splice(i, 1)
+      editedFiles.push(path)
+      if (editedFiles.length > 20) editedFiles.shift()
+    }
+  }
+
+  // The Next panel.
+  on('ui.render', { component: 'Pane', requestId: NEXT_PANE }, ($, e) => {
+    const { Box, Text, Button } = $.ui.resolve(e)
+    const fill = (text: string) => () => void $.prompt.fill({ text })
+    return (
+      <Box flexDirection="column" paddingX={1} gap={1}>
+        <Text weight="bold" color="#8a4a32">次 · Next steps</Text>
+        {!wantsSuggestions && (
+          <Text dimColor>Suggestions are off. Turn on "Suggest next steps" for japandi-capybara in /config. They use the fastest, cheapest model, after real work and at most every 30 minutes.</Text>
+        )}
+        {wantsSuggestions && nextUp.suggestions.length === 0 && !nextUp.isThinking && <Text dimColor>{nextUp.note ?? 'No suggestions yet. They come after Claude has worked, or press Refresh.'}</Text>}
+        {nextUp.suggestions.map((sg, i) => (
+          <Box flexDirection="column">
+            <Box flexDirection="row" gap={1}>
+              <Text>▸ {sg.title}</Text>
+              <Button key={`use-${i}`} label="Use" onPress={fill(sg.title)} />
+            </Box>
+            {sg.why && <Text dimColor>  {sg.why}</Text>}
+          </Box>
+        ))}
+        {wantsSuggestions && <Button key="refresh" label={nextUp.isThinking ? 'Thinking…' : 'Refresh'} onPress={() => void refreshSuggestions($, true)} />}
+        {wantsJira && <Text weight="bold" color="#3f5f7a">課題 · Jira</Text>}
+        {wantsJira && nextUp.jira.length === 0 && <Text dimColor>{nextUp.jiraNote ?? 'Looking for your issues…'}</Text>}
+        {wantsJira &&
+          nextUp.jira.map((j, i) => (
+            <Box flexDirection="row" gap={1}>
+              <Text color="#3f5f7a">{j.key}</Text>
+              <Text>{j.summary}</Text>
+              {j.status && <Text dimColor>({j.status})</Text>}
+              <Button key={`jira-${i}`} label="Use" onPress={fill(`Work on ${j.key}: ${j.summary}`)} />
+            </Box>
+          ))}
+      </Box>
+    )
+  })
+
+
   on('session.start', async ($, e, next) => {
     const unpainted = problems.find(line => line.startsWith("Desktop won't paint"))
 
@@ -541,6 +787,7 @@ export const register: Register = on => {
       }
     })()
 
+    void nextSessionStart($)
     return started
   })
 
@@ -562,6 +809,7 @@ export const register: Register = on => {
 
   on('turn.complete', ($, e, next) => {
     if (e.agentId === undefined) {
+      nextTurnComplete($)
       setWork({ now: 'Resting · waiting for you' })
     } else if (runningAgents.delete(e.agentId)) {
       setWork({})
@@ -579,6 +827,7 @@ export const register: Register = on => {
     try {
       const a = e as unknown as Record<string, unknown>
       if (e.agentId === undefined) {
+        nextToolCall(e.tool, a)
         if (e.tool === 'mcp__ccd_turn__update_plan') updatePlan(a)
         else if (e.tool === 'mcp__ccd_turn__wrap_up') {
           const plan = work.plan.map(p => ({ ...p, status: 'completed' as const }))
@@ -637,15 +886,43 @@ export const register: Register = on => {
     }
     bandRequestId = e.requestId
     const { Box, Text, Raster } = $.ui.resolve(e)
-    const [now, readings, quiet] = bandLines(stats)
+    const tone = TONES[stats.daypart ?? 'day'] ?? TONES.day!
+    const parts = bandParts(stats)
+    const top = nextUp.suggestions[0]?.title
+    const seg = (x: { mark: string; label: string; tail?: string; color: string }) => (
+      <Box flexDirection="row">
+        {x.mark && <Text color={x.color}>{x.mark} </Text>}
+        <Text>{x.label}</Text>
+        {x.tail && <Text color={x.color}> {x.tail}</Text>}
+      </Box>
+    )
 
     return (
-      <Box flexDirection="row">
-        <Raster key="bath" columns={ART_COLUMNS} rows={ART_ROWS} cells={artCells(stats, artFrame)} />
-        <Box flexDirection="column" marginLeft={2}>
-          <Text color="#c9785a">{now}</Text>
-          <Text color="#b9a58a">{readings}</Text>
-          <Text dimColor>{quiet}</Text>
+      <Box flexDirection="column" borderStyle="round" borderColor={tone.frame} paddingX={1}>
+        <Box flexDirection="row">
+          <Raster key="bath" columns={ART_COLUMNS} rows={ART_ROWS} cells={artCells(stats, artFrame)} />
+          <Box flexDirection="column" marginLeft={2}>
+            <Box flexDirection="row">
+              <Text color={tone.accent} weight="bold">和室 </Text>
+              <Text color="#b9a58a">japandi capybara · </Text>
+              <Text color={tone.sky}>{tone.icon} {tone.label}</Text>
+            </Box>
+            <Box flexDirection="row">
+              <Text color="#c9785a">今 </Text>
+              <Text>{parts.now}</Text>
+            </Box>
+            <Box flexDirection="row" gap={3}>{parts.machine.map(seg)}</Box>
+            <Box flexDirection="row" gap={3}>{parts.claude.map(seg)}</Box>
+            {top ? (
+              <Box flexDirection="row">
+                <Text color="#7d9460">次 ▸ </Text>
+                <Text>{top}</Text>
+                <Text dimColor>   /next</Text>
+              </Box>
+            ) : (
+              <Text dimColor>{parts.extras || ' '}</Text>
+            )}
+          </Box>
         </Box>
       </Box>
     )

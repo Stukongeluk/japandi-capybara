@@ -1,1 +1,31 @@
-{ "name": "japandi-capybara", "version": "0.5.0", "description": "Animated Japandi home theme: bonsai, sakura drift, sakuga-style motion and two very relaxed capybaras" }
+{
+  "name": "japandi-capybara",
+  "version": "0.6.0",
+  "description": "Animated Japandi home theme: bonsai, sakura drift, sakuga-style motion and two very relaxed capybaras",
+  "userConfig": {
+    "suggestions": {
+      "type": "boolean",
+      "title": "Suggest next steps",
+      "description": "Off by default. After real work, at most every 30 minutes (or when you run /next), asks the fastest, cheapest Claude model for 3 to 5 next steps based on what Claude worked on. Uses a little of your Claude usage. Only file names, unfinished task-list steps and TODO notes from changed files are sent, to the same Claude your session already uses.",
+      "default": false
+    },
+    "jira": {
+      "type": "boolean",
+      "title": "Show my Jira issues",
+      "description": "Off by default. Lists your assigned Jira issues in the Next panel (/next), through your own Atlassian connector; sign it in via /mcp first. Titles appear only in that panel; the room shows a count.",
+      "default": false
+    },
+    "jiraJql": {
+      "type": "string",
+      "title": "Jira query",
+      "description": "Which issues to list, in JQL.",
+      "default": "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC"
+    },
+    "jiraServer": {
+      "type": "string",
+      "title": "Atlassian connector",
+      "description": "The connector's name as /mcp lists it.",
+      "default": "atlassian"
+    }
+  }
+}

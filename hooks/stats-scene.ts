@@ -25,6 +25,8 @@ export type Stats = {
   daypart?: Daypart
   /** A short reaction to a click on the room. */
   reaction?: 'bow' | 'squeak'
+  /** What the ema board shows, when suggestions or Jira are turned on. */
+  next?: { top?: string; count: number; jira?: number }
 }
 
 export type Daypart = 'dawn' | 'day' | 'evening' | 'night'
@@ -527,6 +529,24 @@ function daylight(part: Daypart | undefined): string {
 <rect x="-400" y="-600" width="2400" height="2200" fill="url(#hourlight)" pointer-events="none"/>`
 }
 
+// An ema: the small wooden prayer plaque of a shrine, hung from a red cord.
+function ema(n: NonNullable<Stats['next']>): string {
+  const [l1, l2] = wrap2(n.top ?? '', 15)
+  const more = n.count > 1 ? `+${n.count - 1} · ` : ''
+  const foot = `${more}/next${n.jira ? ` · Jira ${n.jira}` : ''}`
+  return `
+  <g>
+    <path class="cord" stroke="#b4473a" stroke-width="2" d="M1078 96L1060 122M1078 96L1096 122"/>
+    <circle class="frame" cx="1078" cy="94" r="4"/>
+    <path d="M1018 140L1078 116L1138 140V248H1018Z" fill="#e7cfa4" stroke="#a88560" stroke-width="2.5"/>
+    <path d="M1018 140L1078 116L1138 140" fill="none" stroke="#8a6a4a" stroke-width="5" stroke-linejoin="round"/>
+    <text class="lbl" x="1078" y="164" text-anchor="middle" style="font-size:20px;fill:#b4473a">次</text>
+    ${n.top ? `<text class="lbl" x="1078" y="188" text-anchor="middle" style="font-size:14px">${esc(l1)}</text>` : ''}
+    ${l2 ? `<text class="lbl" x="1078" y="206" text-anchor="middle" style="font-size:14px">${esc(l2)}</text>` : ''}
+    <text class="lbl" x="1078" y="234" text-anchor="middle" style="font-size:12px;fill:#6b5844">${esc(foot)}</text>
+  </g>`
+}
+
 // A click on the room: the capybara squeaks and its yuzu hops, or the
 // samurai bows. Drawn for a few seconds, then the room goes back to itself.
 function react(svg: string, kind: 'bow' | 'squeak', working: boolean): string {
@@ -703,6 +723,14 @@ export function buildScene(s: Stats, nowSec: number): string {
   }
   const panes = shoji[s.daypart ?? 'day']
   if (panes) svg = svg.replace('</style>', `  .paper { fill: ${panes[0]}; } .lit { fill: ${panes[1]}; opacity: ${panes[2]}; animation: none; }\n</style>`)
+
+  // The ema board beside the shoji: the top suggested next step, and only a
+  // count of Jira issues, never their titles.
+  if (s.next) {
+    const dragonfly = '<!-- dragonfly near the shoji -->'
+    must(svg, dragonfly)
+    svg = svg.replace(dragonfly, `${ema(s.next)}\n  ${dragonfly}`)
+  }
 
   if (s.reaction) svg = react(svg, s.reaction, isWorking(s.work))
 
