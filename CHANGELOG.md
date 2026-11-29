@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+
+- The incense, whose smoke follows your CPU, now stands on the bonsai shelf beside the vase, next to its CPU label, so an open sidebar no longer hides it.
+
 ## 0.6.1
 
 - The CPU reading now sits burned into the front of the bonsai shelf, well inside the room, so an open sidebar of any width no longer covers it.

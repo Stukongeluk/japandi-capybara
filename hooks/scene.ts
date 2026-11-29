@@ -362,7 +362,8 @@ export const SCENE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 
       <path class="tsuka" stroke-width="8" d="M470 866L520 860"/>
       <ellipse class="tsuba" cx="470" cy="866" rx="4" ry="9" transform="rotate(-7 470 866)"/>
     </g>
-    <g>
+    <!-- the incense stands on the bonsai shelf, right of the vase, clear of any sidebar -->
+    <g transform="translate(332 -194)">
       <path class="censer" d="M108 884H150L146 866H112Z"/>
       <path class="stick" stroke-width="2" d="M129 866L132 826"/>
       <circle class="ember emberglow" cx="132" cy="826" r="2.4"/>
