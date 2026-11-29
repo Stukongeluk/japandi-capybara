@@ -66,15 +66,11 @@ Both are **off by default**. See [Usage](#usage) for how to turn them on.
 
 The terminal draws no themes, so there the theme shows a framed band above the prompt instead: a small pixel-art capybara soaking in its tub (steaming with GPU load, blushing, boiling and climbing out as the GPU heats, dozing while Claude rests) beside five rows: the time of day, what Claude is doing, the machine's readings, your Claude usage, and the next suggested step:
 
-```
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ [pixel bath]  和室 japandi capybara · ☾ night                                │
-│               今 ▸ Add the login page (2/4) · Editing src/login.tsx          │
-│               記憶 RAM 58% ▰▰▰▱▱   香 CPU 12% ▰▱▱▱▱   湯 GPU 30% 52° ▰▰▱▱▱   │
-│               残花 5h 42% ✿✿✿··   7d 18%   灯 ctx 35% ▰▰▱▱▱                 │
-│               次 ▸ Add tests for the login form   /next                       │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
+![The terminal band by day: a wooden frame, the steaming pixel capybara, the current task step, coloured readings with meters, sakura petals for the usage limit and the next suggested step](docs/terminal-day.svg)
+
+![The terminal band at night: an indigo frame, a red-faced capybara in a boiling bath at 79 degrees, and the GPU reading in red](docs/terminal-night.svg)
+
+*Drawn from the theme's own code with sample figures (the pixel bath's real cells and the band's own rows and colours), not screenshots of a real terminal.*
 
 The frame's colour follows the hour, each reading has its own colour and a small meter, the sakura petals show what is left of your 5-hour limit, and the last row shows the top suggested next step when that setting is on.
 

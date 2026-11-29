@@ -2,7 +2,7 @@ import type { EngineInterface, Register, ThemeCue, ThemeSetArgs, ThemeSound, The
 
 import { makeColors } from './make-colors.js'
 import { buildScene, daypartAt, type PlanItem, type Stats, type Work } from './stats-scene.ts'
-import { ART_COLUMNS, ART_ROWS, artCells } from './terminal-art.ts'
+import { ART_COLUMNS, ART_ROWS, TONES, artCells, bandParts } from './terminal-art.ts'
 import {
   JIRA_EVERY_MS,
   NEXT_EVERY_MS,
@@ -62,65 +62,6 @@ let artFrame = 0
 const pct = (n: number) => `${Math.round(n)}%`
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
-// The terminal band: a warm frame whose colour follows the hour, a title row,
-// what Claude is doing, two rows of readings with small meters, and the next
-// suggestion (or the quiet extras).
-type Tone = { frame: string; accent: string; sky: string; icon: string; label: string }
-const TONES: Record<string, Tone> = {
-  dawn: { frame: '#d99a9a', accent: '#b4473a', sky: '#e8a0a0', icon: '✦', label: 'dawn' },
-  day: { frame: '#c9a272', accent: '#8a4a32', sky: '#e8b13a', icon: '☀', label: 'day' },
-  evening: { frame: '#d98a4a', accent: '#b4473a', sky: '#ef9a5a', icon: '◐', label: 'evening' },
-  night: { frame: '#6a78a8', accent: '#c9a0d0', sky: '#c3cde2', icon: '☾', label: 'night' },
-}
-const meter = (p: number) => {
-  const n = Math.max(0, Math.min(5, Math.round(p / 20)))
-  return '▰'.repeat(n) + '▱'.repeat(5 - n)
-}
-type Seg = { mark: string; label: string; tail?: string; color: string }
-
-function bandParts(s: Stats) {
-  const w = s.work
-  const current = w?.plan.find(p => p.status === 'in_progress')
-  const done = w?.plan.filter(p => p.status === 'completed').length ?? 0
-  const step = current ? `▸ ${current.content} (${done}/${w!.plan.length})` : ''
-  const nowText = w ? (step ? `${step} · ${w.now}` : w.now) : 'Resting'
-  const now = nowText.length > 76 ? `${nowText.slice(0, 75)}…` : nowText
-
-  const machine: Seg[] = []
-  if (s.ramUsed !== undefined && s.ramTotal) {
-    const p = (s.ramUsed / s.ramTotal) * 100
-    machine.push({ mark: '記憶', label: `RAM ${pct(p)}`, tail: meter(p), color: '#e8b13a' })
-  }
-  if (s.cpu !== undefined) machine.push({ mark: '香', label: `CPU ${pct(s.cpu)}`, tail: meter(s.cpu), color: '#b9a58a' })
-  if (s.gpu) {
-    const hot = s.gpu.temp !== undefined && s.gpu.temp >= 75
-    machine.push({
-      mark: '湯',
-      label: `GPU ${pct(s.gpu.util)}${s.gpu.temp === undefined ? '' : ` ${Math.round(s.gpu.temp)}°`}`,
-      tail: meter(s.gpu.util),
-      color: hot ? '#e0604a' : '#7fb8b0',
-    })
-  }
-
-  const claude: Seg[] = []
-  const five = s.limits.find(l => l.kind === 'five_hour')
-  const week = s.limits.find(l => l.kind === 'seven_day')
-  if (five) {
-    const left = Math.max(0, Math.min(5, 5 - Math.round(five.percentUsed / 20)))
-    claude.push({ mark: '残花', label: `5h ${pct(five.percentUsed)}`, tail: '✿'.repeat(left) + '·'.repeat(5 - left), color: '#e8a0b4' })
-  }
-  if (week) claude.push({ mark: '', label: `7d ${pct(week.percentUsed)}`, color: '#e8a0b4' })
-  if (s.context !== undefined) claude.push({ mark: '灯', label: `ctx ${pct(s.context)}`, tail: meter(s.context), color: '#f0c27a' })
-
-  const extras: string[] = []
-  if (five?.resetsAt) {
-    const d = new Date(five.resetsAt)
-    if (!Number.isNaN(d.getTime())) extras.push(`resets ${pad2(d.getHours())}:${pad2(d.getMinutes())}`)
-  }
-  for (const b of w?.background.slice(-2) ?? []) extras.push(`裏 ${b.label}`)
-
-  return { now, machine, claude, extras: extras.join(' · ') }
-}
 
 // One long-lived process that prints a JSON line of machine stats every few
 // seconds. On Windows it is PowerShell, with one CIM session reused for every
