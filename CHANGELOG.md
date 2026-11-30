@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- **A samurai in the terminal band.** At the band's right end, a pixel samurai trains on a row of straw posts, one per task-list step: finished steps are cut stumps, waiting steps stand in line, and he cuts the post of the current step, faster as your CPU works harder, sweating from 55% and with speed lines above 80%. While Claude rests he meditates beside a stick of incense. He appears when the terminal is at least 120 columns wide.
+
 ## 0.6.2
 
 - The incense, whose smoke follows your CPU, now stands on the bonsai shelf beside the vase, next to its CPU label, so an open sidebar no longer hides it.

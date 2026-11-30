@@ -64,15 +64,15 @@ Both are **off by default**. See [Usage](#usage) for how to turn them on.
 
 ## In the terminal
 
-The terminal draws no themes, so there the theme shows a framed band above the prompt instead: a small pixel-art capybara soaking in its tub (steaming with GPU load, blushing, boiling and climbing out as the GPU heats, dozing while Claude rests) beside five rows: the time of day, what Claude is doing, the machine's readings, your Claude usage, and the next suggested step:
+The terminal draws no themes, so there the theme shows a framed band above the prompt instead: a small pixel-art capybara soaking in its tub (steaming with GPU load, blushing, boiling and climbing out as the GPU heats, dozing while Claude rests) beside five rows: the time of day, what Claude is doing, the machine's readings, your Claude usage, and the next suggested step. At the right end a pixel samurai trains on a row of straw posts, one per task-list step:
 
 ![The terminal band by day: a wooden frame, the steaming pixel capybara, the current task step, coloured readings with meters, sakura petals for the usage limit and the next suggested step](docs/terminal-day.svg)
 
 ![The terminal band at night: an indigo frame, a red-faced capybara in a boiling bath at 79 degrees, and the GPU reading in red](docs/terminal-night.svg)
 
-*Drawn from the theme's own code with sample figures (the pixel bath's real cells and the band's own rows and colours), not screenshots of a real terminal.*
+*Drawn from the theme's own code with sample figures (the pixel bath's and samurai's real cells and the band's own rows and colours), not screenshots of a real terminal.*
 
-The frame's colour follows the hour, each reading has its own colour and a small meter, the sakura petals show what is left of your 5-hour limit, and the last row shows the top suggested next step when that setting is on.
+The samurai cuts the post of the current step while the finished steps lie as cut stumps and the waiting ones stand in line; he swings faster as the CPU works harder and meditates beside his incense while Claude rests. He needs a terminal at least 120 columns wide. The frame's colour follows the hour, each reading has its own colour and a small meter, the sakura petals show what is left of your 5-hour limit, and the last row shows the top suggested next step when that setting is on.
 
 ## Usage
 

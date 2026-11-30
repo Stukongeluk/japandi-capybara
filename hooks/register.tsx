@@ -2,7 +2,7 @@ import type { EngineInterface, Register, ThemeCue, ThemeSetArgs, ThemeSound, The
 
 import { makeColors } from './make-colors.js'
 import { buildScene, daypartAt, type PlanItem, type Stats, type Work } from './stats-scene.ts'
-import { ART_COLUMNS, ART_ROWS, TONES, artCells, bandParts } from './terminal-art.ts'
+import { ART_COLUMNS, ART_ROWS, SAMURAI_COLUMNS, SAMURAI_ROWS, TONES, artCells, bandParts, samuraiCells } from './terminal-art.ts'
 import {
   JIRA_EVERY_MS,
   NEXT_EVERY_MS,
@@ -18,7 +18,11 @@ import {
 } from './next.ts'
 
 const ART_FRAME_MS = 500
+// The samurai needs this many columns of terminal beside the band's text.
+const SAMURAI_MIN_COLUMNS = 120
 let bandRequestId: string | undefined
+// Whether the band is wide enough to draw the samurai at its right end.
+let bandHasSamurai = false
 // Whether a desktop or mobile app has drawn the room; until then (as in a
 // terminal) there is no backdrop worth redrawing.
 let backdropDrawn = false
@@ -680,14 +684,18 @@ export const register: Register = (on, options) => {
     $.clock.every(ART_FRAME_MS, () => {
       if (bandRequestId === undefined) return
       artFrame++
-      void $.ui
-        .blit({ requestId: bandRequestId, key: 'bath', cells: artCells(stats, artFrame) })
-        .then(r => {
-          if ('deny' in r && r.deny) bandRequestId = undefined
-        })
-        .catch(() => {
-          bandRequestId = undefined
-        })
+      const id = bandRequestId
+      const paint = (key: string, cells: string) =>
+        $.ui
+          .blit({ requestId: id, key, cells })
+          .then(r => {
+            if ('deny' in r && r.deny && key === 'bath') bandRequestId = undefined
+          })
+          .catch(() => {
+            if (key === 'bath') bandRequestId = undefined
+          })
+      void paint('bath', artCells(stats, artFrame))
+      if (bandHasSamurai) void paint('samurai', samuraiCells(stats, artFrame))
     })
 
     // The stats child lives for the session; it ends with the module.
@@ -826,6 +834,7 @@ export const register: Register = (on, options) => {
       return next(e)
     }
     bandRequestId = e.requestId
+    bandHasSamurai = (e.props.bodyColumns ?? 0) >= SAMURAI_MIN_COLUMNS
     const { Box, Text, Raster } = $.ui.resolve(e)
     const tone = TONES[stats.daypart ?? 'day'] ?? TONES.day!
     const parts = bandParts(stats)
@@ -864,6 +873,11 @@ export const register: Register = (on, options) => {
               <Text dimColor>{parts.extras || ' '}</Text>
             )}
           </Box>
+          {bandHasSamurai && (
+            <Box flexDirection="row" flexGrow={1} justifyContent="flex-end" marginLeft={2}>
+              <Raster key="samurai" columns={SAMURAI_COLUMNS} rows={SAMURAI_ROWS} cells={samuraiCells(stats, artFrame)} />
+            </Box>
+          )}
         </Box>
       </Box>
     )

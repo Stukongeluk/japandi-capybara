@@ -100,13 +100,166 @@ const encode = (words: Uint32Array): string => {
 
 // Packs pairs of pixel rows into half-block cells: [codePoint, fg, bg] each.
 export function artCells(s: Stats, frame: number): string {
-  const px = grid(s, frame)
-  const words = new Uint32Array(ART_COLUMNS * ART_ROWS * 3)
-  for (let row = 0; row < ART_ROWS; row++) {
-    for (let x = 0; x < ART_COLUMNS; x++) {
-      const top = PALETTE[px[row * 2]![x]!]
-      const bottom = PALETTE[px[row * 2 + 1]![x]!]
-      const i = (row * ART_COLUMNS + x) * 3
+  return pack(grid(s, frame), ART_COLUMNS, ART_ROWS, PALETTE)
+}
+
+// For checking the art in a plain terminal: the pixels as text.
+export function artPreview(s: Stats, frame: number): string {
+  return grid(s, frame).join('\n')
+}
+
+// The samurai at the band's right end: a row of straw practice posts, one per
+// task-list step. Finished steps are cut stumps, waiting steps stand in line,
+// and he cuts the post of the current step, faster as the CPU works harder.
+// While Claude rests he meditates beside a stick of incense.
+
+export const SAMURAI_COLUMNS = 22
+export const SAMURAI_ROWS = 5 // 10 pixels tall
+
+const SAMURAI_PALETTE: Record<string, number> = {
+  K: 0x1a1410, // hair
+  s: 0xe7c39a, // skin
+  G: 0xe8e0cf, // gi
+  N: 0x3a4a6b, // hakama
+  L: 0xd8dee6, // blade
+  h: 0x4a2e1f, // hilt
+  m: 0xf6f1e6, // smear of the cut
+  M: 0xcdb06a, // straw
+  D: 0x8a6a4a, // rope band
+  P: 0x7a5233, // post
+  F: 0xb9a86a, // tatami
+  i: 0x6b4f33, // incense stick
+  e: 0xe0604a, // ember
+  S: 0xe9e2d6, // smoke, speed lines
+  d: 0x9fd2e3, // sweat
+  w: 0xffffff, // the hit
+}
+
+// Twelve pixels wide, drawn from x = 10; the blade reaches the current post.
+const POSES: Record<string, string[]> = {
+  raise: [
+    '..........L.',
+    '......KK.L..',
+    '......Ks.h..',
+    '.....GGGGh..',
+    '......GGG...',
+    '......GGG...',
+    '.....NNNN...',
+    '.....NN.NN..',
+    '.....N...N..',
+  ],
+  over: [
+    '..LL........',
+    '....LhKK....',
+    '.....hKs....',
+    '.....GGGG...',
+    '......GGG...',
+    '......GGG...',
+    '.....NNNN...',
+    '....NN..NN..',
+    '....N....N..',
+  ],
+  cut: [
+    '..m.........',
+    '.m....KK....',
+    'm.....Ks....',
+    '..hhGGGGG...',
+    '.L....GGG...',
+    'L.....GGG...',
+    '.....NNNN...',
+    '...NNN..NN..',
+    '...N.....N..',
+  ],
+  sit: [
+    '............',
+    '............',
+    '............',
+    '......KK....',
+    '......Ks....',
+    '.....GGGG...',
+    '....GGGGGG..',
+    '....GsNNsG..',
+    '...NNNNNNNN.',
+  ],
+}
+
+// Which poses he steps through, a frame each, by CPU tier.
+const DRILLS = [
+  ['raise', 'raise', 'over', 'cut', 'cut', 'cut'],
+  ['raise', 'over', 'cut', 'cut'],
+  ['raise', 'cut'],
+]
+
+function samuraiGrid(s: Stats, frame: number): string[] {
+  const W = SAMURAI_COLUMNS
+  const rows = Array.from({ length: SAMURAI_ROWS * 2 }, () => Array<string>(W).fill('.'))
+  const put = (x: number, y: number, ch: string) => {
+    if (y >= 0 && y < rows.length && x >= 0 && x < W && ch !== '.') rows[y]![x] = ch
+  }
+  for (let x = 0; x < W; x++) put(x, 9, 'F')
+
+  const plan = s.work?.plan ?? []
+  const working = isWorking(s.work)
+  const done = plan.filter(p => p.status === 'completed').length
+  const current = plan.some(p => p.status === 'in_progress') || (working && plan.length === 0)
+  const waiting = plan.filter(p => p.status === 'pending').length
+
+  // The posts, two pixels wide at x = 9, 6, 3, 0: the current step nearest him,
+  // then the waiting ones, then stumps for finished ones in what room is left.
+  const post = (x: number, hit: boolean) => {
+    for (let y = 3; y <= 7; y++) for (const dx of [0, 1]) put(x + dx, y, y === 4 || y === 6 ? 'D' : 'M')
+    put(x, 8, 'P')
+    put(x + 1, 8, 'P')
+    if (hit) {
+      put(x + 1, 4, 'w')
+      put(x + 1, 5, 'w')
+      put(x - 1 - (frame % 2), 2, 'M')
+    }
+  }
+  const stump = (x: number) => {
+    put(x, 7, 'M')
+    put(x + 1, 6, 'M')
+    put(x + 1, 7, 'M')
+    put(x, 8, 'P')
+    put(x + 1, 8, 'P')
+  }
+  const slots = [9, 6, 3, 0]
+  let slot = 0
+  const tier = !working ? -1 : (s.cpu ?? 0) >= 80 ? 2 : (s.cpu ?? 0) >= 55 ? 1 : 0
+  const drill = tier >= 0 ? DRILLS[tier]! : []
+  const pose = tier >= 0 ? drill[frame % drill.length]! : 'sit'
+  if (current) post(slots[slot++]!, pose === 'cut' && (frame % drill.length) === drill.indexOf('cut'))
+  else if (!working) slot++ // the incense takes the first place
+  for (let i = 0; i < waiting && slot < slots.length; i++) post(slots[slot++]!, false)
+  for (let i = 0; i < done && slot < slots.length; i++) stump(slots[slot++]!)
+
+  POSES[pose]!.forEach((line, y) => [...line].forEach((ch, x) => put(10 + x, y, ch)))
+
+  if (pose === 'sit') {
+    // The sword laid before him and a stick of incense, its smoke drifting.
+    if (current || waiting) for (let x = 13; x <= 16; x++) put(x, 9, x === 16 ? 'h' : 'L')
+    else {
+      put(10, 8, 'i')
+      put(10, 7, 'e')
+      const y = 6 - (frame % 4)
+      put(10 + ((frame >> 1) % 2), y, 'S')
+      put(11 - ((frame >> 1) % 2), y - 2, 'S')
+    }
+  } else {
+    // Sweat as he works harder, speed lines when the CPU runs flat out.
+    if (tier >= 1) put(19, 1 + (frame % 3), 'd')
+    if (tier === 2) for (const y of [3, 5]) put(20 + (frame % 2), y, 'S')
+  }
+  return rows.map(r => r.join(''))
+}
+
+function pack(px: string[], columns: number, rowCount: number, palette: Record<string, number>): string {
+  const words = new Uint32Array(columns * rowCount * 3)
+  for (let row = 0; row < rowCount; row++) {
+    for (let x = 0; x < columns; x++) {
+      const top = palette[px[row * 2]![x]!]
+      const bottom = palette[px[row * 2 + 1]![x]!]
+      const i = (row * columns + x) * 3
       if (top !== undefined && bottom !== undefined) words.set([0x2580, top, bottom], i)
       else if (top !== undefined) words.set([0x2580, top, DEFAULT], i)
       else if (bottom !== undefined) words.set([0x2584, bottom, DEFAULT], i)
@@ -116,9 +269,12 @@ export function artCells(s: Stats, frame: number): string {
   return encode(words)
 }
 
-// For checking the art in a plain terminal: the pixels as text.
-export function artPreview(s: Stats, frame: number): string {
-  return grid(s, frame).join('\n')
+export function samuraiCells(s: Stats, frame: number): string {
+  return pack(samuraiGrid(s, frame), SAMURAI_COLUMNS, SAMURAI_ROWS, SAMURAI_PALETTE)
+}
+
+export function samuraiPreview(s: Stats, frame: number): string {
+  return samuraiGrid(s, frame).join('\n')
 }
 
 const pct = (n: number) => `${Math.round(n)}%`
